@@ -30,8 +30,11 @@ workspace:
 
 dev_dependencies:
   melos: ^7.0.0
-  test: ^1.31.0
+  test: ^1.31.1
   very_good_analysis: ^10.2.0
+  
+dependency_overrides:
+  test_api: 0.7.14
 
 # Melos 7 reads its config from this `melos:` key when the root is a pub workspace.
 melos:

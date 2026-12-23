@@ -54,11 +54,18 @@ final class IoProcessRunner implements ProcessRunner {
     String? workingDirectory,
     Map<String, String>? environment,
   }) async {
+    final isWindowsScript =
+        Platform.isWindows &&
+        (executable.toLowerCase() == 'flutter' ||
+            executable.toLowerCase().endsWith('.bat') ||
+            executable.toLowerCase().endsWith('.cmd'));
+
     final result = await Process.run(
       executable,
       args,
       workingDirectory: workingDirectory,
       environment: environment,
+      runInShell: isWindowsScript,
     );
     return ProcessRunResult(
       exitCode: result.exitCode,
