@@ -4,9 +4,9 @@ import 'dart:io';
 /// collected result.
 ///
 /// Pure-Dart sibling of the contract in `fluvie` (the CLI cannot depend on
-/// the Flutter package): every process the CLI spawns — the ffmpeg probe,
-/// `flutter test`, the encode — goes through this seam so unit tests never
-/// touch a real binary. Implementations never involve a shell.
+/// the Flutter package): non-interactive child processes — the ffmpeg probe,
+/// `flutter test`, the encode — go through this seam so unit tests never touch
+/// a real binary. On Windows, batch-backed commands may use the system shell.
 // ignore: one_member_abstracts — the seam is the type: mockable where a bare function isn't.
 abstract interface class ProcessRunner {
   /// Executes [executable] with [args] (optionally in [workingDirectory])
@@ -41,8 +41,8 @@ final class ProcessRunResult {
   final String stderr;
 }
 
-/// The real [ProcessRunner]: `dart:io`'s [Process.run] with an argument
-/// array, never a shell (`runInShell` stays `false`).
+/// The real [ProcessRunner]: `dart:io`'s [Process.run] with an argument array.
+/// On Windows, Flutter and batch scripts are launched through the system shell.
 final class IoProcessRunner implements ProcessRunner {
   /// Creates the runner; it is stateless and const.
   const IoProcessRunner();

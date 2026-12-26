@@ -24,13 +24,18 @@ void main() {
           ),
         );
       final output = Directory('${project.path}/frames');
-      final result = await Process.run('flutter', [
-        'test',
-        '--no-pub',
-        harness.path,
-        '--dart-define=FLUVIE_RENDER_OUT_DIR=${output.path}',
-        '--dart-define=FLUVIE_RENDER_NO_CACHE=true',
-      ], workingDirectory: project.path);
+      final result = await Process.run(
+        'flutter',
+        [
+          'test',
+          '--no-pub',
+          harness.path,
+          '--dart-define=FLUVIE_RENDER_OUT_DIR=${output.path}',
+          '--dart-define=FLUVIE_RENDER_NO_CACHE=true',
+        ],
+        workingDirectory: project.path,
+        runInShell: true,
+      );
       expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
       final pixels = File('${output.path}/frames.rgba').readAsBytesSync();
       const width = 96;

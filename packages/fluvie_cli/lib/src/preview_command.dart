@@ -105,6 +105,7 @@ final class PreviewCommand {
         ],
         workingDirectory: appDir,
         mode: ProcessStartMode.inheritStdio,
+        runInShell: Platform.isWindows,
       );
       return await process.exitCode;
     } on CliFailure catch (failure) {

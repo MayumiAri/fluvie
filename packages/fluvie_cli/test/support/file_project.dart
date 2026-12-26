@@ -28,9 +28,14 @@ dev_dependencies:
     ..createSync(recursive: true)
     ..writeAsStringSync(composition);
 
-  final got = await Process.run('flutter', const [
-    'pub',
-    'get',
-  ], workingDirectory: project.path);
+  final got = await Process.run(
+    'flutter',
+    const [
+      'pub',
+      'get',
+    ],
+    workingDirectory: project.path,
+    runInShell: true,
+  );
   expect(got.exitCode, 0, reason: '${got.stdout}\n${got.stderr}');
 }
