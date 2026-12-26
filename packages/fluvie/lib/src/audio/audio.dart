@@ -30,20 +30,34 @@ final class Audio {
     this.loop = false,
     this.trim,
     this.track,
+    this.offsetFrames = 0,
+    this.waveformSource,
   }) : at = null,
        _sfx = false;
 
   /// A one-shot sound effect fired [at] a trigger, at [volume].
-  const Audio.sfx(this.source, {this.at, this.volume = 1})
-    : fadeIn = null,
-      fadeOut = null,
-      loop = false,
-      trim = null,
-      track = null,
-      _sfx = true;
+  const Audio.sfx(
+    this.source, {
+    this.at,
+    this.volume = 1,
+    this.offsetFrames = 0,
+    this.waveformSource,
+  }) : fadeIn = null,
+       fadeOut = null,
+       loop = false,
+       trim = null,
+       track = null,
+       _sfx = true;
 
   /// Where the audio comes from: an asset path, file path, or URL.
   final String source;
+
+  /// Optional audio asset, file or URL used only to draw the preview waveform.
+  /// The preview player and render still mix [source].
+  final String? waveformSource;
+
+  /// Signed shift on the composition clock. Positive values delay playback.
+  final int offsetFrames;
 
   /// Linear gain applied to the track; `1` plays the file as authored.
   final double volume;

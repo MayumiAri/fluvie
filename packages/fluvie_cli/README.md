@@ -57,12 +57,32 @@ and `render` call; `--entry <name>` names a different function. See the
 fluvie preview ./lib/example_video.dart
 ```
 
-A live preview with hot reload: edit the composition, save, watch it redraw.
+A live preview with hot reload. Save the composition and press `r` in the
+terminal, or use the IDE's Hot Reload action. The preview keeps the current time
+and timeline zoom across Dart edits.
 
 It runs on your desktop by default rather than the browser. A desktop preview
 decodes any clip through FFmpeg, while a browser can only decode what WebCodecs
 supports. ProRes is not on that list, so a browser default would show a
 placeholder for exactly the compositions people care about.
+
+On Windows, the preview also mixes and plays the composition's audio. Use
+Space to play or pause, Ctrl+wheel to zoom the timeline, and Shift+click to
+extend a Scene selection. Scene playback stops at the selection end unless
+repeat is enabled. Use `A` and `B` to mark the first and last included frames,
+or Shift+drag on the ruler or waveform. The copy menu offers the playhead's
+relative time and the Scene and A/B durations as timecode, Dart `Duration`,
+Fluvie frames, seconds, or milliseconds. The speaker and slider control
+listening volume.
+
+Choose the waveform track independently in the timeline. Set `waveformSource`
+on `Audio.music` or `Audio.sfx` to draw a different reference file while still
+playing the track's original source.
+
+The audio panel auditions signed frame offsets. **写回源码** saves the adjustment
+as `offsetFrames` for a direct `Audio.music` or `Audio.sfx` declaration in the
+entry file. The render uses that setting too. Set `FLUVIE_FFMPEG` to select a
+specific FFmpeg binary for preview audio.
 
 Useful options:
 

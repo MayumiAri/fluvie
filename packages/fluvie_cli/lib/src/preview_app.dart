@@ -6,6 +6,7 @@ import 'package:fluvie_cli/src/cli_failure.dart';
 import 'package:fluvie_cli/src/file_target.dart';
 import 'package:fluvie_cli/src/process_runner.dart';
 import 'package:fluvie_cli/src/templates/preview_app_template.dart';
+import 'package:fluvie_cli/src/templates/preview_source_template.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
@@ -43,8 +44,8 @@ typedef PreviewStamp = ({String projectDir, String target, String entry, String 
 ///
 /// The app is a real Flutter app because `flutter run` is hard-gated on the
 /// platform directory existing, with no bypass. It is created once per project
-/// and stamped; a stamp miss deletes and recreates it, because `flutter create`
-/// is not idempotent over an existing tree.
+/// and stamped. Changes to the entry or template refresh generated Dart and
+/// pubspec files while reusing the native build if its platform exists.
 ///
 /// The app path-depends on the user's project, so pub resolves `fluvie` against
 /// the user's own constraint and hot reload tracks the composition by its
@@ -66,25 +67,31 @@ Future<String> ensurePreviewApp({
     entry: target.entry,
     cliVersion: cliVersion,
   );
-  if (_stampMatches(dir, stamp) && _hasPlatforms(dir, platforms)) return dir;
+  final canReuseScaffold =
+      _hasPlatforms(dir, platforms) &&
+      Directory(p.join(dir, 'lib')).existsSync() &&
+      File(p.join(dir, 'pubspec.yaml')).existsSync();
+  if (canReuseScaffold && _stampMatches(dir, stamp)) return dir;
 
-  out.writeln('Preparing the preview app (first run for this project)...');
-  final appDir = Directory(dir);
-  if (appDir.existsSync()) appDir.deleteSync(recursive: true);
-  appDir.createSync(recursive: true);
+  if (canReuseScaffold) {
+    out.writeln('Updating the preview app…');
+  } else {
+    out.writeln('Preparing the preview app (first run for this project)...');
+    final appDir = Directory(dir);
+    if (appDir.existsSync()) appDir.deleteSync(recursive: true);
+    appDir.createSync(recursive: true);
 
-  final created = await runner.run('flutter', [
-    'create',
-    '--project-name',
-    'fluvie_preview',
-    '--platforms',
-    platforms.join(','),
-    '.',
-  ], workingDirectory: dir);
-  if (created.exitCode != 0) {
-    throw CliFailure(
-      'Could not scaffold the preview app in "$dir".\n${created.stderr}',
-    );
+    final created = await runner.run('flutter', [
+      'create',
+      '--project-name',
+      'fluvie_preview',
+      '--platforms',
+      platforms.join(','),
+      '.',
+    ], workingDirectory: dir);
+    if (created.exitCode != 0) {
+      throw CliFailure('Could not scaffold the preview app in "$dir".\n${created.stderr}');
+    }
   }
 
   _writePreviewPubspec(dir: dir, target: target);
@@ -94,8 +101,12 @@ Future<String> ensurePreviewApp({
       importLine: "import '${_previewImport(target)}' as target;",
       functionName: 'target.${target.entry}',
       title: p.basenameWithoutExtension(target.path),
+      sourcePath: target.path,
+      entryName: target.entry,
     ),
   );
+  File(p.join(dir, 'lib', 'preview_source.dart')).writeAsStringSync(previewSourceEditor);
+  File(p.join(dir, 'lib', 'preview_source_stub.dart')).writeAsStringSync(previewSourceStub);
   // The counter test flutter create leaves behind names a widget the preview app
   // does not have, so it would fail a plain `flutter test` in the cache dir.
   final counterTest = File(p.join(dir, 'test', 'widget_test.dart'));
@@ -181,6 +192,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  analyzer: '>=8.4.0 <9.0.0'
+  media_kit: ^1.2.6
+  media_kit_libs_windows_audio: 1.0.9
   $name:
     path: ${p.absolute(target.projectDir)}
 

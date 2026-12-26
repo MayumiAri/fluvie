@@ -30,7 +30,11 @@ AudioSource audioSourceFromString(String source, {String? context}) {
     }
     return AudioSource.network(uri);
   }
-  if (source.startsWith('/')) return AudioSource.file(source);
+  if (source.startsWith('/') ||
+      source.startsWith(r'\\') ||
+      RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(source)) {
+    return AudioSource.file(source);
+  }
   return AudioSource.asset(source);
 }
 

@@ -48,9 +48,12 @@ ResolvedAudioTrack resolveAudioPlacement(
   required int? sceneIndex,
   required SceneOffsets offsets,
   required TimeScopeData scope,
+  int? offsetFrames,
 }) {
   final fps = scope.fps;
-  if (sceneIndex == null) return resolveAudioTrack(track, fps: fps, scope: scope);
+  if (sceneIndex == null) {
+    return resolveAudioTrack(track, fps: fps, scope: scope, offsetFrames: offsetFrames);
+  }
   final start = offsets.startFrames[sceneIndex];
   final duration = offsets.durationFrames[sceneIndex];
   return resolveAudioTrack(
@@ -58,6 +61,7 @@ ResolvedAudioTrack resolveAudioPlacement(
     fps: fps,
     startFrame: start,
     endFrame: start + duration,
+    offsetFrames: offsetFrames,
     scope: scope.child(startFrame: 0, durationFrames: duration),
   );
 }

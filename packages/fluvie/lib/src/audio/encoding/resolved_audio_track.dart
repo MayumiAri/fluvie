@@ -20,6 +20,7 @@ final class ResolvedAudioTrack {
   const ResolvedAudioTrack({
     required this.source,
     this.delayMs = 0,
+    this.skipSeconds = 0,
     this.volume = 1,
     this.trimStartSeconds,
     this.trimEndSeconds,
@@ -36,6 +37,9 @@ final class ResolvedAudioTrack {
 
   /// How far to shift the track later, in milliseconds (`0` plays at the start).
   final int delayMs;
+
+  /// Time elapsed on the track before it enters its owner's window.
+  final double skipSeconds;
 
   /// Linear gain applied to the track (`1` plays the file as authored).
   final double volume;
@@ -92,28 +96,36 @@ ResolvedAudioTrack resolveAudioTrack(
   required TimeScopeData scope,
   int startFrame = 0,
   int? endFrame,
+  int? offsetFrames,
 }) {
   final resolvedTrim = track.trim?.resolveFrames(scope);
   final trimStartSeconds = resolvedTrim == null ? null : resolvedTrim.start / fps;
   final trimEndSeconds = resolvedTrim == null ? null : resolvedTrim.end / fps;
   final fadeOutSeconds = _seconds(track.fadeOut, scope, fps);
   final triggerFrame = track.isSfx ? resolveSfxFrame(track.at, scope) : 0;
-  final delayFrames = startFrame + triggerFrame;
-  final delayMs = delayFrames <= 0 ? 0 : (delayFrames / fps * 1000).round();
+  final offset = offsetFrames ?? track.offsetFrames;
+  final authoredStart = startFrame + triggerFrame + offset;
+  final audibleStart = math.max(startFrame, authoredStart);
+  final delayMs = (audibleStart / fps * 1000).round();
+  final windowEnd = endFrame ?? (offset == 0 ? null : scope.durationFrames);
+  final remaining = windowEnd == null ? null : math.max(0, windowEnd - audibleStart) / fps;
   return ResolvedAudioTrack(
     source: track.source,
     delayMs: delayMs,
+    skipSeconds: (audibleStart - authoredStart) / fps,
     volume: track.volume,
     trimStartSeconds: trimStartSeconds,
     trimEndSeconds: trimEndSeconds,
-    maxPlaybackSeconds: endFrame == null ? null : math.max(0, endFrame / fps - delayMs / 1000),
+    maxPlaybackSeconds: remaining,
     fadeInSeconds: _seconds(track.fadeIn, scope, fps),
     fadeOutSeconds: fadeOutSeconds,
     fadeOutStartSeconds: fadeOutSeconds == null
         ? 0
         : _fadeOutStart(
             fadeOutSeconds: fadeOutSeconds,
-            windowSeconds: scope.durationFrames / fps,
+            windowSeconds: offset == 0 || windowEnd == null
+                ? scope.durationFrames / fps
+                : math.max(0, windowEnd - authoredStart) / fps,
             // A looping bed fills the whole window; only a non-looping trim ends
             // the audio sooner than the window does.
             trimStartSeconds: track.loop ? null : trimStartSeconds,

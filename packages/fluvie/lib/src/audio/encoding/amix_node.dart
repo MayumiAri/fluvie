@@ -30,7 +30,11 @@ final class AmixNode implements FfmpegAudioMix {
   /// The `-filter_complex` chain reading every pad in [labels] and producing
   /// the single [outLabel] pad. The number of [labels] must equal [inputCount].
   @override
-  String mixChain({required List<String> labels, required String outLabel}) {
+  String mixChain({
+    required List<String> labels,
+    required String outLabel,
+    bool supportsNormalize = true,
+  }) {
     if (labels.length != inputCount) {
       throw ArgumentError.value(
         labels,
@@ -38,8 +42,20 @@ final class AmixNode implements FfmpegAudioMix {
         'must supply exactly $inputCount pad label(s) to match inputCount',
       );
     }
-    final inputs = labels.map((label) => '[$label]').join();
     final volume = formatFilterNumber(masterVolume);
+    if (!supportsNormalize) {
+      if (inputCount == 1) return '[${labels.single}]volume=$volume,apad[$outLabel]';
+      // Older builds divide by the number of active inputs. Keep every input
+      // active with silence so the divisor is constant, then undo it.
+      final padded = [for (final label in labels) '${label}_padded'];
+      final inputs = padded.map((label) => '[$label]').join();
+      final gain = formatFilterNumber(masterVolume * inputCount);
+      return [
+        for (var i = 0; i < labels.length; i++) '[${labels[i]}]apad[${padded[i]}]',
+        '${inputs}amix=inputs=$inputCount:dropout_transition=0,volume=$gain[$outLabel]',
+      ].join(';');
+    }
+    final inputs = labels.map((label) => '[$label]').join();
     return '${inputs}amix=inputs=$inputCount:normalize=0,volume=$volume,apad[$outLabel]';
   }
 }

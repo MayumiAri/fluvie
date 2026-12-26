@@ -251,10 +251,13 @@ dependencies:
       ).called(1);
     });
 
-    test('a CLI upgrade rebuilds the app rather than reusing an older template', () async {
+    test('a CLI upgrade refreshes the template and preserves the native build', () async {
       stubFlutter();
       final target = targetAt(p.join('lib', 'example_video.dart'));
-      await ensure(target);
+      final dir = await ensure(target);
+      final nativeCache = File(p.join(dir, 'build', 'native-cache'));
+      nativeCache.parent.createSync(recursive: true);
+      nativeCache.writeAsStringSync('native output');
 
       await ensurePreviewApp(
         runner: runner,
@@ -271,14 +274,18 @@ dependencies:
           any(that: contains('create')),
           workingDirectory: any(named: 'workingDirectory'),
         ),
-      ).called(2);
+      ).called(1);
+      expect(nativeCache.readAsStringSync(), 'native output');
+      expect(File(p.join(dir, '.fluvie_preview_stamp.json')).readAsStringSync(), contains('0.4.0'));
     });
 
-    test('a different entry rebuilds the app', () async {
+    test('a different entry updates the generated Dart entry point', () async {
       stubFlutter();
       await ensure(targetAt(p.join('lib', 'example_video.dart')));
 
-      await ensure(targetAt(p.join('lib', 'example_video.dart'), entry: 'introClipVideo'));
+      final dir = await ensure(
+        targetAt(p.join('lib', 'example_video.dart'), entry: 'introClipVideo'),
+      );
 
       verify(
         () => runner.run(
@@ -286,7 +293,11 @@ dependencies:
           any(that: contains('create')),
           workingDirectory: any(named: 'workingDirectory'),
         ),
-      ).called(2);
+      ).called(1);
+      expect(
+        File(p.join(dir, 'lib', 'main.dart')).readAsStringSync(),
+        contains('target.introClipVideo'),
+      );
     });
 
     test('a missing platform directory rebuilds the app', () async {
@@ -494,18 +505,19 @@ dependencies:
     });
 
     test('a path override in the project pubspec is copied into the app', () async {
+      final overridePath = p.absolute('work', 'fluvie', 'packages', 'fluvie');
       final pubspec = await appPubspecFor(
         projectWith('''
 $base
 dependency_overrides:
   fluvie:
-    path: /work/fluvie/packages/fluvie
+    path: $overridePath
 '''),
       );
 
       expect(pubspec, contains('dependency_overrides:'));
       expect(pubspec, contains('fluvie:'));
-      expect(pubspec, contains('path: /work/fluvie/packages/fluvie'));
+      expect(pubspec, contains('path: $overridePath'));
     });
 
     test('a relative override path is rewritten absolute, resolved against the project', () async {

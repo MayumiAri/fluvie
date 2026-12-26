@@ -24,6 +24,7 @@ final class AudioTrackNode implements FfmpegAudioNode {
   const AudioTrackNode({
     required this.name,
     this.delayMs = 0,
+    this.skipSeconds = 0,
     this.trimStartSeconds,
     this.trimEndSeconds,
     this.maxPlaybackSeconds,
@@ -45,6 +46,7 @@ final class AudioTrackNode implements FfmpegAudioNode {
       AudioTrackNode(
         name: name,
         delayMs: resolved.delayMs,
+        skipSeconds: resolved.skipSeconds,
         volume: resolved.volume,
         trimStartSeconds: resolved.trimStartSeconds,
         trimEndSeconds: resolved.trimEndSeconds,
@@ -60,6 +62,9 @@ final class AudioTrackNode implements FfmpegAudioNode {
 
   /// How far to shift the track later, in milliseconds (`0` plays at start).
   final int delayMs;
+
+  /// Prefix to discard after applying track-local loops and fades.
+  final double skipSeconds;
 
   /// Where in the source file playback begins, in seconds; `null` plays from 0.
   final double? trimStartSeconds;
@@ -114,20 +119,34 @@ final class AudioTrackNode implements FfmpegAudioNode {
   /// trimmed loop, then optional `adelay`, then `volume`, then optional `afade`
   /// in/out.
   @override
-  String filterChain({required int inputIndex, required String label}) {
+  String filterChain({
+    required int inputIndex,
+    required String label,
+    bool supportsDelayAll = true,
+  }) {
+    final trimPrefix = skipSeconds > 0;
+    final fadeDelay = trimPrefix ? 0.0 : delayMs / 1000;
+    // Older FFmpeg builds accept a per-channel delay and ignore extra values.
+    final delay = supportsDelayAll ? '$delayMs:all=1' : List.filled(64, delayMs).join('|');
     final filters = <String>[
       if (_hasTrim) _atrim(),
       'asetpts=PTS-STARTPTS',
       if (loop && _hasTrim) 'aloop=loop=-1:size=$_loopSampleBudget',
-      if (maxPlaybackSeconds != null) 'atrim=duration=${formatFilterNumber(maxPlaybackSeconds!)}',
-      if (delayMs > 0) 'adelay=$delayMs:all=1',
+      if (maxPlaybackSeconds != null)
+        'atrim=duration=${formatFilterNumber(maxPlaybackSeconds! + skipSeconds)}',
+      if (!trimPrefix && delayMs > 0) 'adelay=$delay',
       // A trim can leave a partial first audio frame. Rebuild contiguous
       // timestamps after inserting silence so amix sees the delayed samples.
-      if (delayMs > 0 && (trimStartSeconds ?? 0) > 0) 'asetpts=N/SR/TB',
+      if (!trimPrefix && delayMs > 0 && (trimStartSeconds ?? 0) > 0) 'asetpts=N/SR/TB',
       'volume=${formatFilterNumber(volume)}',
       if (fadeInSeconds != null)
-        'afade=t=in:st=${formatFilterNumber(delayMs / 1000)}:d=${formatFilterNumber(fadeInSeconds!)}',
-      if (fadeOutSeconds != null) _fadeOut(),
+        'afade=t=in:st=${formatFilterNumber(fadeDelay)}:d=${formatFilterNumber(fadeInSeconds!)}',
+      if (fadeOutSeconds != null) _fadeOut(fadeDelay),
+      if (trimPrefix) ...[
+        'atrim=start=${formatFilterNumber(skipSeconds)}',
+        'asetpts=N/SR/TB',
+        if (delayMs > 0) 'adelay=$delay',
+      ],
     ];
     return '[$inputIndex:a]${filters.join(',')}[$label]';
   }
@@ -137,8 +156,8 @@ final class AudioTrackNode implements FfmpegAudioNode {
   /// allocation; `1 << 30` samples is ~6 hours at 48 kHz, beyond any real trim.
   static const int _loopSampleBudget = 1073741824;
 
-  String _fadeOut() {
-    final start = formatFilterNumber(fadeOutStartSeconds + delayMs / 1000);
+  String _fadeOut(double delaySeconds) {
+    final start = formatFilterNumber(fadeOutStartSeconds + delaySeconds);
     final duration = formatFilterNumber(fadeOutSeconds!);
     return 'afade=t=out:st=$start:d=$duration';
   }
